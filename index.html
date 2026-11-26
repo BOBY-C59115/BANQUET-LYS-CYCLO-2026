@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-title" content="Banquet Lys Cyclo">
 <meta name="theme-color" content="#08101f">
 <title>Banquet Lys Cyclo — Réservation &amp; plan de table</title>
+<meta property="og:title" content="🍽️ Banquet Lys Cyclo — inscrivez-vous !">
+<meta property="og:description" content="Dites-nous qui vient avec vous, choisissez votre plat (viande ou poisson) et votre table.">
+<meta property="og:type" content="website">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--j:#CCFF00;--jg:rgba(204,255,0,.13);--b:#08101f;--bm:#0d1c35;--bc:#101e3c;--bb:#1b2f5a;--bh:#152340;--t:#ddeeff;--td:#7e9cc9;--R:#FF5555;--V:#00E676;--O:#FFA726;--P:#cc66ff;--ra:14px;--rs:9px;}
@@ -343,10 +346,18 @@ window.doConnect = async () => {
   const m = findOfficial(PU, NU, tel);
   CU = {id: m ? m.id : "tel_"+tel, prenom: PU, nom: NU, tel, role: m ? (m.role||"membre") : "membre", member: !!m};
   localStorage.setItem("banquet2026_user_v1", JSON.stringify(CU));
+  try { localStorage.removeItem("banquet2026_nosso"); } catch(e){}
   enterApp();
 };
+window.shareApp = async () => {
+  const url = location.origin + location.pathname + "#inscription";
+  const when = (CFG.date && CFG.date !== "à définir") ? " (" + CFG.date + ")" : "";
+  const text = "🍽️ " + CFG.titre + when + " — inscrivez-vous ! Dites-nous qui vient avec vous et quel plat vous choisissez (viande ou poisson), puis votre table :";
+  if (navigator.share){ try { await navigator.share({title: CFG.titre, text, url}); return; } catch(e){ if (e && e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(text + " " + url); showT("Message et lien copiés 📋"); } catch(e){ openSheet(`<h3>Lien à partager</h3><textarea class="fi" rows="5" readonly onclick="this.select()">${esc(text + " " + url)}</textarea><button class="bs" style="width:100%;margin-top:10px" onclick="closeSheet()">Fermer</button>`); }
+};
 window.doLogout = () => {
-  closeSheet(); CU = null; localStorage.removeItem("banquet2026_user_v1");
+  closeSheet(); CU = null; localStorage.removeItem("banquet2026_user_v1"); try { localStorage.setItem("banquet2026_nosso", "1"); } catch(e){}
   $("screenApp").classList.remove("show"); $("screenLogin").classList.add("show");
   ["rPrenom","rNom","rTel"].forEach(i => $(i).value = "");
 };
@@ -357,6 +368,7 @@ function enterApp(){
   const chip = $("roleChip"); chip.style.display = isAdmin() ? "" : "none"; chip.textContent = "👑 Orga";
   $("nb-admin").style.display = isAdmin() ? "flex" : "none";
   sv(view === "admin" && !isAdmin() ? "mine" : view);
+  if (location.hash === "#inscription"){ history.replaceState(null, "", location.pathname + location.search); const t = setInterval(() => { if (ready){ clearInterval(t); if (canEdit() && !mine().length) openForm(); } }, 250); setTimeout(() => clearInterval(t), 6000); }
 }
 window.sv = v => {
   view = v;
@@ -563,6 +575,7 @@ function renderMine(){
   else if (/^\d{4}-\d{2}-\d{2}$/.test(CFG.dateLimite||"")) h += `<div class="banner ok">✅ Inscriptions ouvertes jusqu'au ${frDate(CFG.dateLimite)}</div>`;
   if (isAdmin() && !Object.keys(ADH).length) h += `<div class="banner warn">⚠️ Annuaire des adhérents vide : tous les adultes sont facturés. Importe ton fichier dans Organisation → Adhérents.</div>`;
   h += `<p class="muted" style="margin-bottom:8px">${CFG.adherentGratuit!==false?`Adhérent à jour de cotisation : repas pris en charge par le club. `:""}Invités adultes, adhérents non à jour : ${eur(CFG.tarifAdulte)} ; enfants : ${eur(CFG.tarifEnfant)}.</p>`;
+  h += `<button class="bs" style="width:100%;margin-bottom:6px" onclick="shareApp()">📣 Inviter d'autres membres (Messenger, WhatsApp…)</button>`;
   h += `<div class="h2"><span>Ma réservation</span><span class="muted">${l.length} personne${l.length>1?"s":""}</span></div>`;
   if (!l.length){
     h += `<div class="card" style="text-align:center"><p style="margin-bottom:10px">Aucune inscription pour l'instant.</p><button class="bp" onclick="openForm()" ${canEdit()?"":"disabled"}>📝 Inscrire des personnes</button></div>`;
@@ -989,7 +1002,7 @@ Object.defineProperty(window, "adminTab", {get:()=>adminTab, set:v=>{adminTab=v;
 let pending = 3;
 const first = () => { if (--pending === 0){ ready = true; $("splash").classList.add("hide"); render(); } };
 const guard = (cb) => { let done = false; return snap => { cb(snap); if (!done){ done = true; first(); } }; };
-onValue(ref(db, "membres"), snap => { MB = Object.entries(snap.val()||{}).map(([id,d])=>({id,...d})); if (ready) render(); }, () => {});
+onValue(ref(db, "membres"), snap => { MB = Object.entries(snap.val()||{}).map(([id,d])=>({id,...d})); if (CU && CU.member){ const m = MB.find(x => x.id === CU.id); if (m && (m.role||"membre") !== CU.role){ CU.role = m.role || "membre"; try { localStorage.setItem("banquet2026_user_v1", JSON.stringify(CU)); } catch(e){} enterApp(); } } if (ready) render(); }, () => {});
 onValue(ref(db, `${ROOT}/config`), guard(snap => { CFG = {...DEF, ...(snap.val()||{})}; if (ready) render(); }), err => showT("Connexion impossible : " + err.message));
 onValue(ref(db, `${ROOT}/reservations`), guard(snap => { RS = snap.val() || {}; if (ready) render(); }), () => {});
 onValue(ref(db, `${ROOT}/convives`), snap => { CV = snap.val() || {}; if (ready){ if (!document.querySelector("#ovMain.show")) render(); else if (view==="admin"||view==="plan"||view==="mine") { /* sheet ouverte : on ne re-rend pas pour ne pas perdre la saisie */ } } }, () => {});
@@ -1001,6 +1014,15 @@ setTimeout(() => { if (!ready){ pending = 0; ready = true; $("splash").classList
 
 // ═══ DÉMARRAGE ═══
 (function init(){
+  // 1) session de l'appli LYS-CYCLO (même adresse de site) : connexion automatique
+  try {
+    const lc = JSON.parse(localStorage.getItem("lc_user_v3") || "null");
+    if (lc && lc.id && lc.prenom && lc.nom && !localStorage.getItem("banquet2026_nosso")){
+      CU = {id: lc.id, prenom: String(lc.prenom).toUpperCase(), nom: String(lc.nom).toUpperCase(), tel: normPhone(lc.tel || lc.mobile || ""), role: lc.role || "membre", member: true};
+      enterApp(); return;
+    }
+  } catch(e){}
+  // 2) session propre à l'appli banquet
   const saved = localStorage.getItem("banquet2026_user_v1");
   if (saved){ try { CU = JSON.parse(saved); enterApp(); return; } catch(e){} }
   $("screenLogin").classList.add("show");
